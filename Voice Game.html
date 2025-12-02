@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Spanish Driving Audio Game</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f2f5fb;
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 100vh;
+    }
+
+    .game-container {
+      background: #ffffff;
+      border-radius: 16px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+      padding: 24px;
+      max-width: 700px;
+      width: 100%;
+    }
+
+    h1 {
+      margin-top: 0;
+      font-size: 24px;
+      text-align: center;
+    }
+
+    .subtitle {
+      text-align: center;
+      font-size: 14px;
+      color: #555;
+      margin-bottom: 20px;
+    }
+
+    .controls {
+      text-align: center;
+      margin-bottom: 12px;
+    }
+
+    button.main-btn {
+      padding: 8px 16px;
+      font-size: 14px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+      background: #2563eb;
+      color: #ffffff;
+      box-shadow: 0 4px 10px rgba(37,99,235,0.35);
+      margin: 4px;
+    }
+
+    button.main-btn:hover {
+      filter: brightness(1.05);
+    }
+
+    button.main-btn:active {
+      transform: translateY(1px);
+      box-shadow: 0 2px 6px rgba(37,99,235,0.4);
+    }
+
+    .spanish-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      margin-bottom: 8px;
+    }
+
+    .current-spanish-label {
+      font-size: 14px;
+      color: #4b5563;
+    }
+
+    .current-spanish {
+      font-size: 16px;
+      font-weight: 500;
+      min-height: 24px;
+      color: #111827;
+      text-align: right;
+    }
+
+    .answers-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .answer-btn {
+      padding: 8px 10px;
+      font-size: 14px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      cursor: pointer;
+      background: #ffffff;
+      text-align: left;
+      transition: transform 0.05s ease, box-shadow 0.05s ease, border-color 0.05s ease, background 0.05s ease;
+    }
+
+    .answer-btn:hover {
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+
+    .answer-btn.correct {
+      border-color: #16a34a;
+      background: #dcfce7;
+    }
+
+    .answer-btn.incorrect {
+      border-color: #b91c1c;
+      background: #fee2e2;
+    }
+
+    .status-bar {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 14px;
+      min-height: 20px;
+    }
+
+    .status-success {
+      color: #16a34a;
+      font-weight: 600;
+    }
+
+    .status-error {
+      color: #b91c1c;
+    }
+  </style>
+</head>
+<body>
+  <div class="game-container">
+    <h1>Spanish Driving Audio Game</h1>
+    <div class="subtitle">
+      Listen to the Spanish phrase, then choose the correct English meaning.
+    </div>
+
+    <div class="controls">
+      <button class="main-btn" id="play-btn">Play Spanish phrase</button>
+      <button class="main-btn" id="next-btn">Skip to next</button>
+      <button class="main-btn" id="reset-btn">Reset and reshuffle</button>
+      <button class="main-btn" id="toggle-spanish-btn">Show Spanish text</button>
+    </div>
+
+    <div class="spanish-row">
+      <div class="current-spanish-label">(Spanish text is hidden for listening practice)</div>
+      <div class="current-spanish" id="current-spanish"></div>
+    </div>
+
+    <div class="answers-grid" id="answers-grid"></div>
+
+    <div class="status-bar" id="status"></div>
+  </div>
+
+  <script>
+    const pairs = [
+      { id: 1, es: "gira a la derecha", en: "Turn right" },
+      { id: 2, es: "gira a la izquierda", en: "Turn left" },
+      { id: 3, es: "Sigue de frente", en: "Go straight" },
+      { id: 4, es: "glorieta", en: "Roundabout" },
+      { id: 5, es: "Turbo-glorieta", en: "Turbo-roundabout" },
+      { id: 6, es: "Primera salida", en: "First exit" },
+      { id: 7, es: "segunda salida", en: "Second exit" },
+      { id: 8, es: "tercera salida", en: "Third exit" },
+      { id: 9, es: "estacionamiento en linea", en: "On line parking" },
+      { id: 10, es: "estacionamiento en batería", en: "Battery parking" },
+      { id: 11, es: "cambia de carril", en: "Change lane" },
+      { id: 12, es: "carril de la derecha", en: "Right lane" },
+      { id: 13, es: "carril de la izquierda", en: "Left lane" },
+      { id: 14, es: "marcha atrás", en: "Reverse" }
+    ];
+
+    const PREFERRED_SPANISH_VOICE_NAME = "Mónica";
+
+    const playBtn = document.getElementById("play-btn");
+    const nextBtn = document.getElementById("next-btn");
+    const resetBtn = document.getElementById("reset-btn");
+    const toggleSpanishBtn = document.getElementById("toggle-spanish-btn");
+    const currentSpanishEl = document.getElementById("current-spanish");
+    const answersGrid = document.getElementById("answers-grid");
+    const statusEl = document.getElementById("status");
+
+    let questionOrder = [];
+    let currentIndex = 0;
+    let currentPair = null;
+    let isLocked = false;
+    let cachedSpanishVoice = null;
+    let showSpanishText = false;
+
+    function shuffle(array) {
+      const arr = [...array];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function setStatus(message, type = "") {
+      statusEl.textContent = message;
+      statusEl.className = "status-bar";
+      if (type === "success") {
+        statusEl.classList.add("status-success");
+      } else if (type === "error") {
+        statusEl.classList.add("status-error");
+      }
+    }
+
+    function getSpanishVoice() {
+      if (cachedSpanishVoice) return cachedSpanishVoice;
+
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices || voices.length === 0) return null;
+
+      let voice = voices.find(v =>
+        v.name && v.name.toLowerCase().includes(PREFERRED_SPANISH_VOICE_NAME.toLowerCase())
+      );
+      if (voice) {
+        cachedSpanishVoice = voice;
+        return voice;
+      }
+
+      voice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("es"));
+      if (voice) {
+        cachedSpanishVoice = voice;
+        return voice;
+      }
+
+      cachedSpanishVoice = voices[0];
+      return voices[0];
+    }
+
+    function speakSpanish(text) {
+      if (!("speechSynthesis" in window)) {
+        setStatus("Your browser does not support speech. Try Chrome or Edge.", "error");
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      const voice = getSpanishVoice();
+      if (voice) utterance.voice = voice;
+      utterance.lang = "es-ES";
+      utterance.rate = 0.95;
+      utterance.pitch = 1.0;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    function updateSpanishVisibility() {
+      if (!currentPair) {
+        currentSpanishEl.textContent = "";
+        return;
+      }
+      if (showSpanishText) {
+        currentSpanishEl.textContent = currentPair.es;
+        toggleSpanishBtn.textContent = "Hide Spanish text";
+      } else {
+        currentSpanishEl.textContent = "";
+        toggleSpanishBtn.textContent = "Show Spanish text";
+      }
+    }
+
+    function createAnswerButtons() {
+      answersGrid.innerHTML = "";
+      pairs.forEach(pair => {
+        const btn = document.createElement("button");
+        btn.className = "answer-btn";
+        btn.textContent = pair.en;
+        btn.dataset.id = pair.id;
+
+        btn.addEventListener("click", () => {
+          if (!currentPair || isLocked) return;
+          if (parseInt(btn.dataset.id, 10) === currentPair.id) {
+            btn.classList.add("correct");
+            setStatus("Correct. Nice one.", "success");
+            isLocked = true;
+            setTimeout(() => {
+              isLocked = false;
+              nextQuestion();
+            }, 800);
+          } else {
+            btn.classList.add("incorrect");
+            setStatus("Not quite. Try listening again.", "error");
+            setTimeout(() => {
+              btn.classList.remove("incorrect");
+            }, 500);
+          }
+        });
+
+        answersGrid.appendChild(btn);
+      });
+    }
+
+    function loadCurrentQuestion() {
+      if (currentIndex >= questionOrder.length) {
+        setStatus("All done. Restarting with a new shuffle.", "success");
+        setupGame();
+        return;
+      }
+      const id = questionOrder[currentIndex];
+      currentPair = pairs.find(p => p.id === id);
+      updateSpanishVisibility();
+      setStatus("Listen, then click the correct English meaning.");
+    }
+
+    function playCurrentSpanish() {
+      if (!currentPair) return;
+      speakSpanish(currentPair.es);
+    }
+
+    function nextQuestion() {
+      currentIndex += 1;
+      loadCurrentQuestion();
+    }
+
+    function setupGame() {
+      questionOrder = shuffle(pairs.map(p => p.id));
+      currentIndex = 0;
+      showSpanishText = false;
+      createAnswerButtons();
+      loadCurrentQuestion();
+    }
+
+    playBtn.addEventListener("click", playCurrentSpanish);
+    nextBtn.addEventListener("click", nextQuestion);
+    resetBtn.addEventListener("click", () => {
+      cachedSpanishVoice = null;
+      setupGame();
+      setStatus("Game reset. New shuffle.", "success");
+    });
+
+    toggleSpanishBtn.addEventListener("click", () => {
+      showSpanishText = !showSpanishText;
+      updateSpanishVisibility();
+    });
+
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.onvoiceschanged = () => {
+        getSpanishVoice();
+      };
+    }
+
+    setupGame();
+  </script>
+</body>
+</html>
